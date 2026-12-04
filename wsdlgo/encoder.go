@@ -66,8 +66,9 @@ type goEncoder struct {
 	packageName fmt.Stringer
 
 	// types cache
-	stypes map[string]*wsdl.SimpleType
-	ctypes map[string]*wsdl.ComplexType
+	stypes         map[string]*wsdl.SimpleType
+	ctypes         map[string]*wsdl.ComplexType
+	anonymousTypes map[*wsdl.Element]string
 
 	// elements cache
 	elements map[string]*wsdl.Element
@@ -212,6 +213,7 @@ func (ge *goEncoder) encode(w io.Writer, d *wsdl.Definitions) error {
 		return fmt.Errorf("wsdl import: %v", err)
 	}
 	ge.cacheTypes(d)
+	ge.cacheAnonymousTypes(d)
 	ge.cacheMessages(d)
 
 	var b bytes.Buffer
@@ -1675,7 +1677,7 @@ func (ge *goEncoder) genElementField(w io.Writer, el *wsdl.Element) {
 		el = nel
 	}
 	var slicetype string
-	if el.Type == "" && el.ComplexType != nil {
+	if el.Type == "" && el.ComplexType != nil && ge.anonymousTypes[el] == "" {
 		seq := el.ComplexType.Sequence
 		if seq == nil && el.ComplexType.Choice != nil {
 			seq = &wsdl.Sequence{
@@ -1703,6 +1705,9 @@ func (ge *goEncoder) genElementField(w io.Writer, el *wsdl.Element) {
 		}
 	}
 	et := el.Type
+	if et == "" {
+		et = ge.anonymousTypes[el]
+	}
 	if et == "" && el.SimpleType != nil && el.SimpleType.Restriction != nil {
 		et = el.SimpleType.Restriction.Base
 	}
@@ -1734,14 +1739,18 @@ func (ge *goEncoder) genAttributeField(w io.Writer, attr *wsdl.Attribute) {
 	if attr.Name == "" && attr.Ref != "" {
 		attr.Name = trimns(attr.Ref)
 	}
-	if attr.Type == "" {
-		attr.Type = "string"
+	typ := attr.Type
+	if typ == "" && attr.SimpleType != nil && attr.SimpleType.Restriction != nil {
+		typ = attr.SimpleType.Restriction.Base
+	}
+	if typ == "" {
+		typ = "string"
 	}
 
 	xmlTag := fmt.Sprintf("%s,attr", attr.Name)
 	jsonTag := attr.Name
 	fmt.Fprintf(w, "%s ", goSymbol(attr.Name))
-	typ := ge.wsdl2goType(attr.Type)
+	typ = ge.wsdl2goType(typ)
 	if attr.Nillable || attr.Use != "required" {
 		xmlTag += ",omitempty"
 		jsonTag += ",omitempty"

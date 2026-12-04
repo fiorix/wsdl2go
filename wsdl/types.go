@@ -175,15 +175,16 @@ type Choice struct {
 
 // Attribute describes an attribute of a given type.
 type Attribute struct {
-	XMLName   xml.Name `xml:"attribute"`
-	Name      string   `xml:"name,attr"`
-	Ref       string   `xml:"ref,attr"`
-	Type      string   `xml:"type,attr"`
-	ArrayType string   `xml:"arrayType,attr"`
-	Min       int      `xml:"minOccurs,attr"`
-	Max       string   `xml:"maxOccurs,attr"` // can be # or unbounded
-	Nillable  bool     `xml:"nillable,attr"`
-	Use       string   `xml:"use,attr"`
+	XMLName    xml.Name    `xml:"attribute"`
+	Name       string      `xml:"name,attr"`
+	Ref        string      `xml:"ref,attr"`
+	Type       string      `xml:"type,attr"`
+	ArrayType  string      `xml:"arrayType,attr"`
+	Min        int         `xml:"minOccurs,attr"`
+	Max        string      `xml:"maxOccurs,attr"` // can be # or unbounded
+	Nillable   bool        `xml:"nillable,attr"`
+	Use        string      `xml:"use,attr"`
+	SimpleType *SimpleType `xml:"simpleType"`
 }
 
 // Element describes an element of a given type.
