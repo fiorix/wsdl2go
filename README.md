@@ -91,7 +91,8 @@ The soap.Client supports two forms of authentication:
 | int | int | |
 | integer | int64 | |
 | long | int64 | |
-| float, double, decimal | float64 | |
+| float, double | float64 | |
+| decimal | string | Preserves decimal precision without a floating-point conversion. |
 | boolean | bool | |
 | string, token, anyURI, QName, language, id, nmtoken, normalizedString | string | |
 | hexBinary, base64Binary | []byte | |
@@ -106,6 +107,6 @@ The soap.Client supports two forms of authentication:
 | simpleType | typed alias | With enum constants if restrictions defined |
 | complexType | struct | Including extensions, sequences, choices, attributes |
 
-**Not yet supported:** decimal as distinct type, g{Day,Month,Year,...}, NOTATION, xs:group, xs:list.
+**Not yet supported:** a dedicated decimal Go type, g{Day,Month,Year,...}, NOTATION, xs:group, xs:list.
 
 Because of some [limitations](https://github.com/golang/go/issues/14407) of XML namespaces in Go, there are constraints on what SOAP can do correctly. The generated code works with most enterprise SOAP systems.

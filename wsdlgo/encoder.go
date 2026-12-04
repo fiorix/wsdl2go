@@ -1133,8 +1133,10 @@ func (ge *goEncoder) wsdl2goType(t string) string {
 		return "int64" // todo: replace this with math/big since integer is infinite set
 	case "long":
 		return "int64"
-	case "float", "double", "decimal":
+	case "float", "double":
 		return "float64"
+	case "decimal":
+		return "string"
 	case "boolean":
 		return "bool"
 	case "hexbinary", "base64binary":
@@ -1626,11 +1628,7 @@ func (ge *goEncoder) genSimpleContent(w io.Writer, d *wsdl.Definitions, ct *wsdl
 				return err
 			}
 		} else {
-			// otherwise it's a simple type
-			ge.genElementField(w, &wsdl.Element{
-				Type: trimns(ext.Base),
-				Name: "Content",
-			})
+			fmt.Fprintf(w, "Content %s `xml:\",chardata\" json:\"content,omitempty\" yaml:\"content,omitempty\"`\n", ge.wsdl2goType(ext.Base))
 		}
 	}
 
@@ -1744,9 +1742,12 @@ func (ge *goEncoder) genAttributeField(w io.Writer, attr *wsdl.Attribute) {
 	jsonTag := attr.Name
 	fmt.Fprintf(w, "%s ", goSymbol(attr.Name))
 	typ := ge.wsdl2goType(attr.Type)
-	if attr.Nillable || attr.Min == 0 {
+	if attr.Nillable || attr.Use != "required" {
 		xmlTag += ",omitempty"
 		jsonTag += ",omitempty"
+		if !strings.HasPrefix(typ, "*") {
+			typ = "*" + typ
+		}
 	}
 	fmt.Fprintf(w, "%s `xml:\"%s\" json:\"%s\" yaml:\"%s\"`\n",
 		typ, xmlTag, jsonTag, jsonTag)
