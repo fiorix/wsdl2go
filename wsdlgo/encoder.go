@@ -66,8 +66,9 @@ type goEncoder struct {
 	packageName fmt.Stringer
 
 	// types cache
-	stypes map[string]*wsdl.SimpleType
-	ctypes map[string]*wsdl.ComplexType
+	stypes         map[string]*wsdl.SimpleType
+	ctypes         map[string]*wsdl.ComplexType
+	anonymousTypes map[*wsdl.Element]string
 
 	// elements cache
 	elements map[string]*wsdl.Element
@@ -212,6 +213,7 @@ func (ge *goEncoder) encode(w io.Writer, d *wsdl.Definitions) error {
 		return fmt.Errorf("wsdl import: %v", err)
 	}
 	ge.cacheTypes(d)
+	ge.cacheAnonymousTypes(d)
 	ge.cacheMessages(d)
 
 	var b bytes.Buffer
@@ -358,14 +360,11 @@ func (ge *goEncoder) importSchema(d *wsdl.Definitions) error {
 }
 
 func (ge *goEncoder) unionSchemasData(d *wsdl.Definitions, s *wsdl.Schema) {
+	if d.Namespaces == nil {
+		d.Namespaces = make(map[string]string)
+	}
 	for ns := range s.Namespaces {
 		d.Namespaces[ns] = s.Namespaces[ns]
-	}
-	for _, ct := range s.ComplexTypes {
-		ct.TargetNamespace = s.TargetNamespace
-	}
-	for _, st := range s.SimpleTypes {
-		st.TargetNamespace = s.TargetNamespace
 	}
 	d.Schema.ComplexTypes = append(d.Schema.ComplexTypes, s.ComplexTypes...)
 	d.Schema.SimpleTypes = append(d.Schema.SimpleTypes, s.SimpleTypes...)
@@ -1133,8 +1132,10 @@ func (ge *goEncoder) wsdl2goType(t string) string {
 		return "int64" // todo: replace this with math/big since integer is infinite set
 	case "long":
 		return "int64"
-	case "float", "double", "decimal":
+	case "float", "double":
 		return "float64"
+	case "decimal":
+		return "string"
 	case "boolean":
 		return "bool"
 	case "hexbinary", "base64binary":
@@ -1340,25 +1341,37 @@ func (ge *goEncoder) genEnumConsts(w io.Writer, typeName string, r *wsdl.Restric
 }
 
 func (ge *goEncoder) genGoXMLTypeFunction(w io.Writer, ct *wsdl.ComplexType) {
-	if ct.ComplexContent == nil || ct.ComplexContent.Extension == nil || ct.TargetNamespace == "" {
+	if ct.Abstract || ct.TargetNamespace == "" || ct.ComplexContent == nil ||
+		ct.ComplexContent.Extension == nil || ct.ComplexContent.Extension.Base == "" {
 		return
 	}
 
-	ext := ct.ComplexContent.Extension
-	if ext.Base != "" && !ct.Abstract {
-		ge.writeComments(w, "SetXMLType", "")
-		fmt.Fprintf(w, "func (t *%s) SetXMLType() {\n", goSymbol(ct.Name))
-		fmt.Fprintf(w, "if t.OverrideTypeAttrXSI != nil {\n")
-		fmt.Fprintf(w, "    t.TypeAttrXSI = *t.OverrideTypeAttrXSI\n")
-		fmt.Fprintf(w, "} else {\n")
-		fmt.Fprintf(w, "    t.TypeAttrXSI = \"objtype:%s\"\n", ct.Name)
-		fmt.Fprintf(w, "}\n")
-		fmt.Fprintf(w, "if t.OverrideTypeNamespace != nil {\n")
-		fmt.Fprintf(w, "    t.TypeNamespace = *t.OverrideTypeNamespace\n")
-		fmt.Fprintf(w, "} else {\n")
-		fmt.Fprintf(w, "    t.TypeNamespace = \"%s\"\n", ct.TargetNamespace)
-		fmt.Fprintf(w, "}\n}\n\n")
+	// A concrete declared type does not need xsi:type. Retain the explicit
+	// overrides and default to an xsi:type only for an abstract base.
+	abstractBase := false
+	for base := ct; base.ComplexContent != nil && base.ComplexContent.Extension != nil; {
+		base = ge.ctypes[trimns(base.ComplexContent.Extension.Base)]
+		if base == nil {
+			break
+		}
+		if base.Abstract {
+			abstractBase = true
+			break
+		}
 	}
+
+	ge.writeComments(w, "SetXMLType", "")
+	fmt.Fprintf(w, "func (t *%s) SetXMLType() {\n", goSymbol(ct.Name))
+	fmt.Fprint(w, "if t.OverrideTypeAttrXSI != nil {\n")
+	fmt.Fprint(w, "    t.TypeAttrXSI = *t.OverrideTypeAttrXSI\n")
+	if abstractBase {
+		fmt.Fprintf(w, "} else {\n    t.TypeAttrXSI = %q\n", "objtype:"+ct.Name)
+	}
+	fmt.Fprint(w, "}\n")
+	fmt.Fprint(w, "if t.OverrideTypeNamespace != nil {\n")
+	fmt.Fprint(w, "    t.TypeNamespace = *t.OverrideTypeNamespace\n")
+	fmt.Fprintf(w, "} else if t.TypeAttrXSI != \"\" {\n    t.TypeNamespace = %q\n", ct.TargetNamespace)
+	fmt.Fprint(w, "}\n}\n\n")
 }
 
 // helper function to print out the XMLName
@@ -1537,11 +1550,21 @@ func (ge *goEncoder) genOpStructMessage(w io.Writer, d *wsdl.Definitions, name s
 			wsdlType = part.Element
 		}
 
-		partName := part.Name
+		partName, partNamespace := part.Name, ""
 		if part.Element != "" {
 			elName := trimns(part.Element)
+			for _, declaration := range d.Schema.Elements {
+				if declaration.Name == elName {
+					partNamespace = declaration.TargetNamespace
+					break
+				}
+			}
 			if el, ok := ge.elements[elName]; ok {
 				partName = trimns(el.Name)
+				if part.Type == "" && el.Type != "" {
+					// Use the declared Go type while keeping the element's XML name.
+					wsdlType = el.Type
+				}
 			} else if el, ok := ge.ctypes[elName]; ok {
 				partName = trimns(el.Name)
 			} else if el, ok := ge.stypes[elName]; ok {
@@ -1550,9 +1573,10 @@ func (ge *goEncoder) genOpStructMessage(w io.Writer, d *wsdl.Definitions, name s
 		}
 
 		ge.genElementField(w, &wsdl.Element{
-			XMLName: part.XMLName,
-			Name:    partName,
-			Type:    wsdlType,
+			XMLName:         part.XMLName,
+			Name:            partName,
+			Type:            wsdlType,
+			TargetNamespace: partNamespace,
 			// TODO: Maybe one could make guesses about nillable?
 		})
 	}
@@ -1626,11 +1650,7 @@ func (ge *goEncoder) genSimpleContent(w io.Writer, d *wsdl.Definitions, ct *wsdl
 				return err
 			}
 		} else {
-			// otherwise it's a simple type
-			ge.genElementField(w, &wsdl.Element{
-				Type: trimns(ext.Base),
-				Name: "Content",
-			})
+			fmt.Fprintf(w, "Content %s `xml:\",chardata\" json:\"content,omitempty\" yaml:\"content,omitempty\"`\n", ge.wsdl2goType(ext.Base))
 		}
 	}
 
@@ -1677,7 +1697,7 @@ func (ge *goEncoder) genElementField(w io.Writer, el *wsdl.Element) {
 		el = nel
 	}
 	var slicetype string
-	if el.Type == "" && el.ComplexType != nil {
+	if el.Type == "" && el.ComplexType != nil && ge.anonymousTypes[el] == "" {
 		seq := el.ComplexType.Sequence
 		if seq == nil && el.ComplexType.Choice != nil {
 			seq = &wsdl.Sequence{
@@ -1705,6 +1725,9 @@ func (ge *goEncoder) genElementField(w io.Writer, el *wsdl.Element) {
 		}
 	}
 	et := el.Type
+	if et == "" {
+		et = ge.anonymousTypes[el]
+	}
 	if et == "" && el.SimpleType != nil && el.SimpleType.Restriction != nil {
 		et = el.SimpleType.Restriction.Base
 	}
@@ -1728,25 +1751,36 @@ func (ge *goEncoder) genElementField(w io.Writer, el *wsdl.Element) {
 			typ = "*" + typ
 		}
 	}
+	xmlTag := tag
+	if el.TargetNamespace != "" {
+		xmlTag = el.TargetNamespace + " " + tag
+	}
 	fmt.Fprintf(w, "%s `xml:\"%s\" json:\"%s\" yaml:\"%s\"`\n",
-		typ, tag, tag, tag)
+		typ, xmlTag, tag, tag)
 }
 
 func (ge *goEncoder) genAttributeField(w io.Writer, attr *wsdl.Attribute) {
 	if attr.Name == "" && attr.Ref != "" {
 		attr.Name = trimns(attr.Ref)
 	}
-	if attr.Type == "" {
-		attr.Type = "string"
+	typ := attr.Type
+	if typ == "" && attr.SimpleType != nil && attr.SimpleType.Restriction != nil {
+		typ = attr.SimpleType.Restriction.Base
+	}
+	if typ == "" {
+		typ = "string"
 	}
 
 	xmlTag := fmt.Sprintf("%s,attr", attr.Name)
 	jsonTag := attr.Name
 	fmt.Fprintf(w, "%s ", goSymbol(attr.Name))
-	typ := ge.wsdl2goType(attr.Type)
-	if attr.Nillable || attr.Min == 0 {
+	typ = ge.wsdl2goType(typ)
+	if attr.Nillable || attr.Use != "required" {
 		xmlTag += ",omitempty"
 		jsonTag += ",omitempty"
+		if !strings.HasPrefix(typ, "*") {
+			typ = "*" + typ
+		}
 	}
 	fmt.Fprintf(w, "%s `xml:\"%s\" json:\"%s\" yaml:\"%s\"`\n",
 		typ, xmlTag, jsonTag, jsonTag)
