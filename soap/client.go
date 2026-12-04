@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 
@@ -62,7 +63,7 @@ type Client struct {
 	Namespace              string               // SOAP Namespace
 	URNamespace            string               // Uniform Resource Namespace
 	ThisNamespace          string               // SOAP This-Namespace (tns)
-	ExcludeActionNamespace bool                 // Include Namespace to SOAP Action header
+	ExcludeActionNamespace bool                 // Do not prepend Namespace to relative SOAP actions
 	Envelope               string               // Optional SOAP Envelope
 	Header                 Header               // Optional SOAP Header
 	ContentType            string               // Optional Content-Type (default text/xml)
@@ -278,22 +279,27 @@ func (c *Client) RoundTripWithActionContext(ctx context.Context, soapAction stri
 		if c.UserAgent != "" {
 			r.Header.Add("User-Agent", c.UserAgent)
 		}
-		var actionName string
 		ct := c.ContentType
 		if ct == "" {
 			ct = "text/xml"
 		}
 		r.Header.Set("Content-Type", ct)
 		if in != nil {
-			if c.ExcludeActionNamespace {
-				actionName = soapAction
-			} else {
-				actionName = fmt.Sprintf("%s/%s", c.Namespace, soapAction)
-			}
-			r.Header.Add("SOAPAction", fmt.Sprintf("%q", actionName))
+			r.Header.Add("SOAPAction", c.explicitActionHeader(soapAction))
 		}
 	}
 	return doRoundTrip(ctx, c, headerFunc, in, out)
+}
+
+// explicitActionHeader preserves absolute URIs from WSDL bindings and
+// qualifies relative actions for callers that supply a local operation name.
+func (c *Client) explicitActionHeader(action string) string {
+	if !c.ExcludeActionNamespace {
+		if uri, err := url.Parse(action); err != nil || !uri.IsAbs() {
+			action = c.Namespace + "/" + action
+		}
+	}
+	return fmt.Sprintf("%q", action)
 }
 
 // RoundTripSoap12 implements the RoundTripper interface for SOAP 1.2.
@@ -355,13 +361,7 @@ func (c *Client) RoundTripMIME(soapAction string, in, out Message, attachments [
 	}
 	r.Header.Set("Content-Type", mimeContentType)
 	if soapAction != "" {
-		var actionName string
-		if c.ExcludeActionNamespace {
-			actionName = soapAction
-		} else {
-			actionName = fmt.Sprintf("%s/%s", c.Namespace, soapAction)
-		}
-		r.Header.Add("SOAPAction", fmt.Sprintf("%q", actionName))
+		r.Header.Add("SOAPAction", c.explicitActionHeader(soapAction))
 	}
 	if c.UserAgent != "" {
 		r.Header.Add("User-Agent", c.UserAgent)
