@@ -55,12 +55,10 @@ type DataGenerationReq struct {
 func (t *DataGenerationReq) SetXMLType() {
 	if t.OverrideTypeAttrXSI != nil {
 		t.TypeAttrXSI = *t.OverrideTypeAttrXSI
-	} else {
-		t.TypeAttrXSI = "objtype:DataGenerationReq"
 	}
 	if t.OverrideTypeNamespace != nil {
 		t.TypeNamespace = *t.OverrideTypeNamespace
-	} else {
+	} else if t.TypeAttrXSI != "" {
 		t.TypeNamespace = "http://pdf.host.com/xsd"
 	}
 }
@@ -82,12 +80,10 @@ type DataGenerationResp struct {
 func (t *DataGenerationResp) SetXMLType() {
 	if t.OverrideTypeAttrXSI != nil {
 		t.TypeAttrXSI = *t.OverrideTypeAttrXSI
-	} else {
-		t.TypeAttrXSI = "objtype:DataGenerationResp"
 	}
 	if t.OverrideTypeNamespace != nil {
 		t.TypeNamespace = *t.OverrideTypeNamespace
-	} else {
+	} else if t.TypeAttrXSI != "" {
 		t.TypeNamespace = "http://pdf.host.com/xsd"
 	}
 }
@@ -105,13 +101,13 @@ type GetDataResp struct {
 // Operation wrapper for GetData.
 // OperationGetDataReq was auto-generated from WSDL.
 type OperationGetDataReq struct {
-	GetData *GetData `xml:"getData,omitempty" json:"getData,omitempty" yaml:"getData,omitempty"`
+	GetData *GetData `xml:"http://pdf.host.com getData,omitempty" json:"getData,omitempty" yaml:"getData,omitempty"`
 }
 
 // Operation wrapper for GetData.
 // OperationGetDataResp was auto-generated from WSDL.
 type OperationGetDataResp struct {
-	GetDataResp *GetDataResp `xml:"getDataResp,omitempty" json:"getDataResp,omitempty" yaml:"getDataResp,omitempty"`
+	GetDataResp *GetDataResp `xml:"http://pdf.host.com getDataResp,omitempty" json:"getDataResp,omitempty" yaml:"getDataResp,omitempty"`
 }
 
 // dataEndpointPortType implements the DataEndpointPortType interface.

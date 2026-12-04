@@ -45,7 +45,7 @@ type OperationGetLastTradePriceInput struct {
 // Operation wrapper for GetLastTradePrice.
 // OperationGetLastTradePriceOutput was auto-generated from WSDL.
 type OperationGetLastTradePriceOutput struct {
-	TradePrice *TradePrice `xml:"TradePrice,omitempty" json:"TradePrice,omitempty" yaml:"TradePrice,omitempty"`
+	TradePrice *TradePrice `xml:"http://example.com/stockquote.xsd TradePrice,omitempty" json:"TradePrice,omitempty" yaml:"TradePrice,omitempty"`
 }
 
 // stockQuotePortType implements the StockQuotePortType interface.

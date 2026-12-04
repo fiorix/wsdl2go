@@ -45,14 +45,14 @@ type GetEndorsingBoarderResponse struct {
 // OperationGetEndorsingBoarderRequest was auto-generated from
 // WSDL.
 type OperationGetEndorsingBoarderRequest struct {
-	GetEndorsingBoarder *GetEndorsingBoarder `xml:"GetEndorsingBoarder,omitempty" json:"GetEndorsingBoarder,omitempty" yaml:"GetEndorsingBoarder,omitempty"`
+	GetEndorsingBoarder *GetEndorsingBoarder `xml:"http://namespaces.snowboard-info.com GetEndorsingBoarder,omitempty" json:"GetEndorsingBoarder,omitempty" yaml:"GetEndorsingBoarder,omitempty"`
 }
 
 // Operation wrapper for GetEndorsingBoarder.
 // OperationGetEndorsingBoarderResponse was auto-generated from
 // WSDL.
 type OperationGetEndorsingBoarderResponse struct {
-	GetEndorsingBoarderResponse *GetEndorsingBoarderResponse `xml:"GetEndorsingBoarderResponse,omitempty" json:"GetEndorsingBoarderResponse,omitempty" yaml:"GetEndorsingBoarderResponse,omitempty"`
+	GetEndorsingBoarderResponse *GetEndorsingBoarderResponse `xml:"http://namespaces.snowboard-info.com GetEndorsingBoarderResponse,omitempty" json:"GetEndorsingBoarderResponse,omitempty" yaml:"GetEndorsingBoarderResponse,omitempty"`
 }
 
 // getEndorsingBoarderPortType implements the GetEndorsingBoarderPortType interface.

@@ -76,7 +76,11 @@ type schemaDup Schema
 
 // UnmarshalXML implements the xml.Unmarshaler interface.
 func (schema *Schema) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	var namespace string
 	for _, attr := range start.Attr {
+		if attr.Name.Space == "" && attr.Name.Local == "targetNamespace" {
+			namespace = attr.Value
+		}
 		if attr.Name.Space == "xmlns" {
 			if schema.Namespaces == nil {
 				schema.Namespaces = make(map[string]string)
@@ -84,7 +88,24 @@ func (schema *Schema) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 			schema.Namespaces[attr.Name.Local] = attr.Value
 		}
 	}
-	return d.DecodeElement((*schemaDup)(schema), &start)
+	simpleStart := len(schema.SimpleTypes)
+	complexStart := len(schema.ComplexTypes)
+	elementStart := len(schema.Elements)
+	if err := d.DecodeElement((*schemaDup)(schema), &start); err != nil {
+		return err
+	}
+	// A WSDL can decode several inline schemas into the same Schema.
+	// Keep the namespace of each declaration before decoding the next one.
+	for _, st := range schema.SimpleTypes[simpleStart:] {
+		st.TargetNamespace = namespace
+	}
+	for _, ct := range schema.ComplexTypes[complexStart:] {
+		ct.TargetNamespace = namespace
+	}
+	for _, el := range schema.Elements[elementStart:] {
+		el.TargetNamespace = namespace
+	}
+	return nil
 }
 
 // SimpleType describes a simple type, such as string.
@@ -189,15 +210,16 @@ type Attribute struct {
 
 // Element describes an element of a given type.
 type Element struct {
-	XMLName     xml.Name     `xml:"element"`
-	Name        string       `xml:"name,attr"`
-	Ref         string       `xml:"ref,attr"`
-	Type        string       `xml:"type,attr"`
-	Min         int          `xml:"minOccurs,attr"`
-	Max         string       `xml:"maxOccurs,attr"` // can be # or unbounded
-	Nillable    bool         `xml:"nillable,attr"`
-	ComplexType *ComplexType `xml:"complexType"`
-	SimpleType  *SimpleType  `xml:"simpleType"`
+	XMLName         xml.Name     `xml:"element"`
+	Name            string       `xml:"name,attr"`
+	Ref             string       `xml:"ref,attr"`
+	Type            string       `xml:"type,attr"`
+	Min             int          `xml:"minOccurs,attr"`
+	Max             string       `xml:"maxOccurs,attr"` // can be # or unbounded
+	Nillable        bool         `xml:"nillable,attr"`
+	ComplexType     *ComplexType `xml:"complexType"`
+	SimpleType      *SimpleType  `xml:"simpleType"`
+	TargetNamespace string       `xml:"-"`
 }
 
 // AnyElement describes an element of an undefined type.
